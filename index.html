@@ -174,7 +174,12 @@
     font-size:.78rem;font-weight:600;padding:.25rem .8rem;border-radius:999px;margin-bottom:.8rem;
   }
   .news-card h3{font-size:1.4rem;color:var(--emerald-700);margin-bottom:.4rem}
-  .news-card p{color:var(--muted);font-size:.96rem}
+  .news-card p{color:var(--muted);font-size:.96rem;white-space:pre-line}
+  .news-card.ad{border:1.5px solid var(--gold);background:linear-gradient(160deg,#fffaf0,var(--cream-card))}
+  .news-card.ad .date{background:var(--gold);color:var(--emerald-900)}
+  .news-btn{display:inline-block;margin-top:1rem;background:var(--emerald-700);color:var(--gold-bright);
+    font-weight:700;font-size:.92rem;padding:.55rem 1.2rem;border-radius:999px;transition:.25s}
+  .news-btn:hover{background:var(--gold);color:var(--emerald-900)}
 
   /* ---------- QURAN ---------- */
   .quran-tools{display:flex;justify-content:center;margin-bottom:1.8rem}
@@ -601,13 +606,45 @@ const NEWS = [
   {date:"درس دوري", title:"درس فقه وتفسير", body:"درس علمي في المسجد يلقيه إمام المسجد. للاستفسار عن موعد الدرس القادم تواصلوا مع إدارة المسجد."},
   {date:"رمضان المبارك", title:"صلاة التراويح والقيام", body:"برنامج كامل لصلاة التراويح والقيام طوال شهر رمضان مع ختمة قرآن."},
 ];
-document.getElementById("newsGrid").innerHTML = NEWS.map(n =>
-  '<div class="news-card">'+
-    '<span class="date">'+n.date+'</span>'+
-    '<h3>'+n.title+'</h3>'+
-    '<p>'+n.body+'</p>'+
-  '</div>'
-).join("");
+/* لوحة الإعلانات: تُقرأ من Google Sheet. إذا تعذّر الوصول تبقى البطاقات أعلاه */
+const NEWS_SHEET = "https://docs.google.com/spreadsheets/d/14tUeR-22KXBxn9bzOpTTxQk3A5arfsV7u_diws_O1k8/gviz/tq?tqx=out:csv&sheet=" + encodeURIComponent("الإعلانات");
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = u => /^(https:\/\/|tel:|mailto:)/i.test((u||"").trim()) ? u.trim() : "";
+function renderNews(items){
+  document.getElementById("newsGrid").innerHTML = items.map(n => {
+    const ad = n.type === "إعلان";
+    const url = safeUrl(n.link);
+    const btn = (url && n.button) ? '<a class="news-btn" href="'+esc(url)+'" target="_blank" rel="noopener">'+esc(n.button)+'</a>' : '';
+    return '<div class="news-card'+(ad?' ad':'')+'">'+
+      '<span class="date">'+esc(n.date)+'</span>'+
+      '<h3>'+esc(n.title)+'</h3>'+
+      '<p>'+esc(n.body)+'</p>'+btn+
+    '</div>';
+  }).join("");
+}
+function parseCSV(text){
+  const rows=[]; let row=[], cur="", q=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(q){ if(ch=='"'){ if(text[i+1]=='"'){cur+='"';i++;} else q=false; } else cur+=ch; }
+    else if(ch=='"') q=true;
+    else if(ch==','){ row.push(cur); cur=""; }
+    else if(ch=='\n'){ row.push(cur); rows.push(row); row=[]; cur=""; }
+    else if(ch!='\r') cur+=ch;
+  }
+  if(cur!=="" || row.length){ row.push(cur); rows.push(row); }
+  return rows;
+}
+renderNews(NEWS);
+fetch(NEWS_SHEET, {cache:"no-store"})
+  .then(r => { if(!r.ok) throw 0; return r.text(); })
+  .then(t => {
+    const items = parseCSV(t).slice(1)
+      .filter(r => (r[0]||"").trim()==="نعم" && (r[3]||"").trim())
+      .map(r => ({type:(r[1]||"").trim(), date:r[2], title:r[3], body:r[4], button:r[5], link:r[6]}));
+    if(items.length) renderNews(items);
+  })
+  .catch(() => {});
 
 /* ---------- القرآن الكريم (alquran.cloud API) ---------- */
 let SURAHS = [];
